@@ -1,0 +1,105 @@
+spring:
+  application:
+    name: api-gateway
+  config:
+    import: optional:configserver:http://host.docker.internal:8888
+
+    gateway:
+      routes:
+        - id: service-ia
+          uri: lb://service-ia
+          predicates:
+            - Path=/api/ia/**
+          filters:
+            - StripPrefix=2
+            - name: CircuitBreaker
+              args:
+                name: serviceIABreaker
+                fallback: forward:/fallback/ia
+
+        - id: service-files
+          uri: lb://service-files
+          predicates:
+            - Path=/api/files/**
+          filters:
+            - StripPrefix=2
+            - name: CircuitBreaker
+              args:
+                name: serviceFilesBreaker
+                fallback: forward:/fallback/files
+
+        - id: service-main
+          uri: lb://service-main
+          predicates:
+            - Path=/api/main/**
+          filters:
+            - StripPrefix=2
+            - name: CircuitBreaker
+              args:
+                name: serviceMainBreaker
+                fallback: forward:/fallback/main
+
+        # ==============================
+        # microservice Notification
+        # ==============================
+        - id: service-notification
+          uri: lb://service-notification
+          predicates:
+            - Path=/api/notifications/**
+          filters:
+            - StripPrefix=2
+            - name: CircuitBreaker
+              args:
+                name: serviceNotificationBreaker
+                fallback: forward:/fallback/notifications
+
+      default-filters:
+        - name: RequestRateLimiter
+          args:
+            redis-rate-limiter.replenishRate: 100
+            redis-rate-limiter.burstCapacity: 200
+            key-resolver: "#{@ipKeyResolver}"
+
+server:
+  port: 8080
+
+eureka:
+  client:
+    serviceUrl:
+      defaultZone: http://localhost:8761/eureka/
+
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health,info,metrics,routes
+  endpoint:
+    gateway:
+      enabled: true
+
+resilience4j:
+  circuitbreaker:
+    instances:
+      serviceIABreaker:
+        registerHealthIndicator: true
+        slidingWindowSize: 10
+        failureRateThreshold: 50
+        waitDurationInOpenState: 10000
+        permittedNumberOfCallsInHalfOpenState: 3
+      serviceFilesBreaker:
+        registerHealthIndicator: true
+        slidingWindowSize: 10
+        failureRateThreshold: 50
+      serviceMainBreaker:
+        registerHealthIndicator: true
+        slidingWindowSize: 10
+        failureRateThreshold: 50
+      # ==============================
+      # Circuit Breaker Notification
+      # ==============================
+      serviceNotificationBreaker:
+        registerHealthIndicator: true
+        slidingWindowSize: 10
+        failureRateThreshold: 50
+        waitDurationInOpenState: 10000
+        permittedNumberOfCallsInHalfOpenState: 3
